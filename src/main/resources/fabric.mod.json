@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "black_cat_tail",
+  "version": "${version}",
+  "name": "Black Cat Tail",
+  "description": "A slim, volumetric black cat tail cosmetic for player models.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.blackcattail.BlackCatTailClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
