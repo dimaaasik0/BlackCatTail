@@ -6,8 +6,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.mob.Hostile;
+import net.minecraft.entity.mob.HostileEntity;
 
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
@@ -57,7 +56,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
             "Неоновый", "Малиновый", "Пурпурный", "Тёмно-красный"
     };
 
-    // 0 = однотонный, 1 = пятнистый, 2 = зомби
     private static int style = 0;
     private static int colorIndex = 0;
     private static float thickness = 1.0F;
@@ -65,7 +63,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
     private static int wetTicks = 0;
     private static boolean wasTouchingWater = false;
 
-    // Реакции хвоста
     private static int hitTicks = 0;
     private static int dangerTicks = 0;
 
@@ -86,11 +83,11 @@ public final class BlackCatTailClient implements ClientModInitializer {
         );
 
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register(
-            (entityType, renderer, helper, context) -> {
-                if (renderer instanceof PlayerEntityRenderer playerRenderer) {
-                    helper.register(new CatTailFeature(playerRenderer));
+                (entityType, renderer, helper, context) -> {
+                    if (renderer instanceof PlayerEntityRenderer playerRenderer) {
+                        helper.register(new CatTailFeature(playerRenderer));
+                    }
                 }
-            }
         );
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -109,19 +106,19 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 return;
             }
 
-            var player = client.player;// Реакция на получение урона
+            var player = client.player;// Реакция на удар
             if (player.hurtTime > 0) {
                 hitTicks = 35;
             } else if (hitTicks > 0) {
                 hitTicks--;
             }
 
-            // Проверка враждебных мобов поблизости
+            // Поиск враждебных мобов в радиусе 7 блоков
             boolean hostileNearby =
                     !client.world.getEntitiesByClass(
-                            MobEntity.class,
+                            HostileEntity.class,
                             player.getBoundingBox().expand(7.0),
-                            mob -> mob.isAlive() && mob instanceof Hostile
+                            mob -> mob.isAlive()
                     ).isEmpty();
 
             if (hostileNearby) {
@@ -442,12 +439,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     dangerTicks / 12.0F
             );
 
-            // Испуганное положение основания
-            float idlePitch =
-                    -0.28F + (state.sneaking ? 0.20F : 0.0F);
-
             tailRoot.pitch =
-                    idlePitch
+                    -0.28F
+                    + (state.sneaking ? 0.20F : 0.0F)
                     - fear * 0.65F
                     + (float) Math.sin(time * 0.075F) * 0.09F;
 
@@ -471,7 +465,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 float phase = time * 0.13F - i * 0.72F;
                 float tipStrength = 1.0F + i * 0.22F;
 
-                // Обычная плавная волна
                 float pitch =
                         0.10F
                         + (float) Math.sin(phase)
@@ -485,12 +478,10 @@ public final class BlackCatTailClient implements ClientModInitializer {
                         (float) Math.sin(phase * 0.7F)
                         * (0.045F + amount * 0.055F);
 
-                // Испуганная дрожь
-                float trembling =
-                        (float) Math.sin(time * 2.8F + i * 1.7F)
+                // Дрожь от страха
+                pitch += (float) Math.sin(time * 2.8F + i * 1.7F)
                         * 0.10F * fear;
 
-                pitch += trembling;
                 yaw += (float) Math.sin(time * 3.4F + i)
                         * 0.12F * fear;
 
@@ -501,13 +492,12 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 yaw += (float) Math.sin(time * 0.85F - i * 0.65F)
                         * 0.10F * shakeStrength;
 
-                // Кончик сильнее поджимается при испуге
                 if (i == segments.length - 1) {
                     pitch -= fear * 0.25F;
                     roll -= 0.20F;
                 }
 
-                // Реальное изменение толщины модели
+                // Толщина действительно масштабирует модель по ширине и высоте
                 matrices.push();
                 matrices.scale(thickness, thickness, 1.0F);
 
@@ -527,8 +517,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
                 matrices.pop();
 
-                // Изгиб следующего сустава.
-                // Каждая часть продолжает предыдущую.
+                // Передаём изгиб следующему сегменту
                 matrices.multiply(
                         RotationAxis.POSITIVE_Z.rotation(roll));
                 matrices.multiply(
