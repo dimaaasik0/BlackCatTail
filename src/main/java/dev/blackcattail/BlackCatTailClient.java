@@ -106,25 +106,31 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 return;
             }
 
-            var player = client.player;
-
+            var player = client.player;// Реакция на удар.
             if (player.hurtTime > 0) {
                 hitTicks = 18;
+                dangerTicks = Math.min(100, dangerTicks + 3);
             } else if (hitTicks > 0) {
                 hitTicks--;
-            }boolean hostileNearby =
+            }
+
+            // Поиск враждебных мобов.
+            boolean hostileNearby =
                     !client.world.getEntitiesByClass(
                             HostileEntity.class,
                             player.getBoundingBox().expand(7.0),
                             mob -> mob.isAlive()
                     ).isEmpty();
 
+            // Пять секунд рядом с мобом для полного испуга.
             if (hostileNearby) {
-                dangerTicks = Math.min(200, dangerTicks + 1);
+                dangerTicks = Math.min(100, dangerTicks + 1);
             } else {
-                dangerTicks = Math.max(0, dangerTicks - 2);
+                // Плавное отпускание ноги после ухода моба.
+                dangerTicks = Math.max(0, dangerTicks - 1);
             }
 
+            // Реакция на воду.
             boolean inWater = player.isTouchingWater();
 
             if (inWater) {
@@ -229,8 +235,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
             colorButton = addDrawableChild(
                     ButtonWidget.builder(
                             Text.literal("Цвет: " + COLOR_NAMES[colorIndex]),
-                            button -> {
-                                colorIndex = (colorIndex + 1) % COLORS.length;
+                            button -> {colorIndex = (colorIndex + 1) % COLORS.length;
                                 saveSettings();
                                 updateButtons();
                             }
@@ -239,7 +244,8 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             styleButton = addDrawableChild(
                     ButtonWidget.builder(
-                            Text.literal("Стиль: " + getStyleName()),button -> {
+                            Text.literal("Стиль: " + getStyleName()),
+                            button -> {
                                 style = (style + 1) % 3;
                                 saveSettings();
                                 updateButtons();
@@ -338,9 +344,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     width / 2,
                     height / 2 - 105,
                     0xFFFFFF
-            );
-
-            context.drawCenteredTextWithShadow(
+            );context.drawCenteredTextWithShadow(
                     textRenderer,
                     Text.literal("Настройки хвоста"),
                     width / 2,
@@ -352,7 +356,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
         @Override
         public boolean shouldPause() {
             return false;
-        }@Override
+        }
+
+        @Override
         public void close() {
             saveSettings();
             super.close();
@@ -436,14 +442,10 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             float danger = Math.max(
                     0.0F,
-                    Math.min(1.0F, dangerTicks / 200.0F)
+                    Math.min(1.0F, dangerTicks / 100.0F)
             );
 
-            // Обхват ноги начинается после длительного испуга.
-            float curl = Math.max(
-                    0.0F,
-                    Math.min(1.0F, (dangerTicks - 100.0F) / 100.0F)
-            );
+            float curl = danger;
 
             float hitShake = Math.max(
                     0.0F,
@@ -454,7 +456,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     -0.28F
                     + (state.sneaking ? 0.20F : 0.0F)
                     - danger * 0.10F
-                    - curl * 0.20F
+                    - curl * 0.18F
                     + (float) Math.sin(time * 0.075F) * 0.09F;
 
             tailRoot.yaw =
@@ -465,28 +467,27 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             tailRoot.roll =
                     (float) Math.sin(time * 0.08F) * 0.07F
-                    + (float) Math.sin(time * 1.8F) * 0.025F * danger;
+                    + (float) Math.sin(time * 1.8F) * 0.025F * danger;// Сила обхватывания каждого сегмента.
+            float[] wrapYaw = {
+                    0.15F,
+                    0.40F,
+                    0.75F,
+                    1.05F,
+                    1.30F
+            };
+
+            float[] wrapPitch = {
+                    -0.05F,
+                    -0.15F,
+                    -0.30F,
+                    -0.45F,
+                    -0.55F
+            };
 
             matrices.push();
 
             getContextModel().body.applyTransform(matrices);
-            tailRoot.applyTransform(matrices);// Профиль закручивания по каждому сегменту.
-            // Суммарный изгиб формирует дугу вокруг ноги.
-            float[] wrapYaw = {
-                    0.08F,
-                    0.20F,
-                    0.34F,
-                    0.48F,
-                    0.58F
-            };
-
-            float[] wrapPitch = {
-                    -0.02F,
-                    -0.08F,
-                    -0.13F,
-                    -0.18F,
-                    -0.20F
-            };
+            tailRoot.applyTransform(matrices);
 
             for (int i = 0; i < segments.length; i++) {
 
@@ -515,7 +516,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 yaw += (float) Math.sin(time * 2.0F + i * 0.9F)
                         * 0.035F * danger;
 
-                // Быстрая дрожь после удара.
+                // Более быстрая дрожь после удара.
                 pitch += (float) Math.sin(time * 5.2F + i * 1.5F)
                         * 0.065F * hitShake;
 
@@ -529,22 +530,19 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 yaw += (float) Math.sin(time * 0.85F - i * 0.65F)
                         * 0.10F * shakeStrength;
 
-                // Основное обхватывание ноги.
-                // Каждый следующий сегмент сильнее поворачивается в сторону.
+                // Постепенное обхватывание ноги.
                 yaw += wrapYaw[i] * curl;
-
-                // Хвост опускается к ноге и постепенно оборачивается.
                 pitch += wrapPitch[i] * curl;
 
-                // Кончик загибается внутрь, словно цепляется за ногу.
+                // Кончик загибается вокруг ноги.
                 if (i == 3) {
-                    roll += 0.20F * curl;
+                    roll += 0.35F * curl;
                 }
 
                 if (i == 4) {
-                    yaw += 0.30F * curl;
-                    pitch -= 0.12F * curl;
-                    roll += 0.45F * curl;
+                    yaw += 0.55F * curl;
+                    pitch -= 0.30F * curl;
+                    roll += 0.75F * curl;
                 }
 
                 matrices.push();
