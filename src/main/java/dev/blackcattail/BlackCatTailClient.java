@@ -4,7 +4,6 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRendererContext;
@@ -52,42 +51,41 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 particleTimer = 0;
             } else if (wasTouchingWater) {
                 wasTouchingWater = false;
-                wetTicks = 50;
+                wetTicks = 60;
                 particleTimer = 0;
             }
 
             if (wetTicks > 0) {
                 wetTicks--;
-
                 particleTimer++;
 
-                if (particleTimer >= 3) {
+                if (particleTimer >= 4) {
                     particleTimer = 0;
 
                     double yaw = Math.toRadians(client.player.getYaw());
 
                     double x = client.player.getX()
-                            - Math.sin(yaw) * 0.35;
+                            - Math.sin(yaw) * 0.4;
 
-                    double y = client.player.getY() + 0.9;
+                    double y = client.player.getY() + 0.85;
 
                     double z = client.player.getZ()
-                            - Math.cos(yaw) * 0.35;
+                            - Math.cos(yaw) * 0.4;
 
                     client.world.addParticleClient(
                             ParticleTypes.SPLASH,
                             x, y, z,
-                            (Math.random() - 0.5) * 0.12,
-                            0.12 + Math.random() * 0.12,
-                            (Math.random() - 0.5) * 0.12
+                            (Math.random() - 0.5) * 0.14,
+                            0.10 + Math.random() * 0.12,
+                            (Math.random() - 0.5) * 0.14
                     );
 
                     client.world.addParticleClient(
                             ParticleTypes.FALLING_WATER,
-                            x, y + 0.15, z,
-                            (Math.random() - 0.5) * 0.08,
+                            x, y + 0.12, z,
+                            (Math.random() - 0.5) * 0.07,
                             -0.08,
-                            (Math.random() - 0.5) * 0.08
+                            (Math.random() - 0.5) * 0.07
                     );
                 }
             }
@@ -108,7 +106,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
             ModelPartData root = data.getRoot();ModelPartData base = root.addChild(
                     "tail_root",
                     ModelPartBuilder.create(),
-                    ModelTransform.origin(0.0F, 0.0F, 2.0F)
+                    ModelTransform.origin(0.0F, 9.5F, 2.0F)
             );
 
             ModelPartData parent = base;
@@ -173,8 +171,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             boolean shaking = wetTicks > 0 && !state.touchingWater;
 
+            // Более медленное отряхивание после выхода из воды.
             float shake = shaking
-                    ? (float) Math.sin(time * 1.8F) * 0.38F
+                    ? (float) Math.sin(time * 1.0F) * 0.32F
                     : 0.0F;
 
             tailRoot.pitch =
@@ -193,7 +192,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                         + (float) Math.sin(phase)
                         * (0.035F + amount * 0.055F)
                         + (shaking
-                        ? (float) Math.sin(time * 1.8F - i * 0.7F) * 0.12F
+                        ? (float) Math.sin(time * 1.0F - i * 0.55F) * 0.10F
                         : 0.0F);
 
                 segments[i].yaw =
