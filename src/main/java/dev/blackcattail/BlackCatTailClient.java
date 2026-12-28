@@ -6,6 +6,9 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.mob.Hostile;
+
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRendererContext;
@@ -62,6 +65,10 @@ public final class BlackCatTailClient implements ClientModInitializer {
     private static int wetTicks = 0;
     private static boolean wasTouchingWater = false;
 
+    // Реакции хвоста
+    private static int hitTicks = 0;
+    private static int dangerTicks = 0;
+
     private static KeyBinding openMenuKey;
 
     @Override
@@ -97,10 +104,34 @@ public final class BlackCatTailClient implements ClientModInitializer {
             if (client.player == null || client.world == null) {
                 wasTouchingWater = false;
                 wetTicks = 0;
+                hitTicks = 0;
+                dangerTicks = 0;
                 return;
             }
 
-            boolean inWater = client.player.isTouchingWater();
+            var player = client.player;// Реакция на получение урона
+            if (player.hurtTime > 0) {
+                hitTicks = 35;
+            } else if (hitTicks > 0) {
+                hitTicks--;
+            }
+
+            // Проверка враждебных мобов поблизости
+            boolean hostileNearby =
+                    !client.world.getEntitiesByClass(
+                            MobEntity.class,
+                            player.getBoundingBox().expand(7.0),
+                            mob -> mob.isAlive() && mob instanceof Hostile
+                    ).isEmpty();
+
+            if (hostileNearby) {
+                dangerTicks = 12;
+            } else if (dangerTicks > 0) {
+                dangerTicks--;
+            }
+
+            // Реакция на воду
+            boolean inWater = player.isTouchingWater();
 
             if (inWater) {
                 wasTouchingWater = true;
@@ -108,7 +139,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
             } else if (wasTouchingWater) {
                 wasTouchingWater = false;
                 wetTicks = 90;
-            }if (wetTicks > 0) {
+            }
+
+            if (wetTicks > 0) {
                 wetTicks--;
             }
         });
@@ -208,9 +241,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                                 updateButtons();
                             }
                     ).dimensions(center - 105, y, 210, 22).build()
-            );
-
-            styleButton = addDrawableChild(
+            );styleButton = addDrawableChild(
                     ButtonWidget.builder(
                             Text.literal("Стиль: " + getStyleName()),
                             button -> {
@@ -230,7 +261,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
                                 updateButtons();
                             }
                     ).dimensions(center - 105, y + 60, 45, 22).build()
-            );thicknessButton = addDrawableChild(
+            );
+
+            thicknessButton = addDrawableChild(
                     ButtonWidget.builder(
                             Text.literal("Толщина: " + thickness),
                             button -> {}
@@ -319,9 +352,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     height / 2 - 88,
                     0xAAAAAA
             );
-        }
-
-        @Override
+        }@Override
         public boolean shouldPause() {
             return false;
         }
@@ -339,16 +370,14 @@ public final class BlackCatTailClient implements ClientModInitializer {
         private final ModelPart tailRoot;
         private final ModelPart[] segments = new ModelPart[5];
 
-        private final float[] segmentPitch = new float[5];
-        private final float[] segmentYaw = new float[5];
-        private final float[] segmentRoll = new float[5];
-
         CatTailFeature(
                 FeatureRendererContext<PlayerEntityRenderState, PlayerEntityModel> context) {
             super(context);
 
             ModelData data = new ModelData();
-            ModelPartData root = data.getRoot();ModelPartData base = root.addChild(
+            ModelPartData root = data.getRoot();
+
+            ModelPartData base = root.addChild(
                     "tail_root",
                     ModelPartBuilder.create(),
                     ModelTransform.origin(0.0F, 9.5F, 2.0F)
@@ -372,8 +401,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
                                 3.0F
                         );
 
-                // Части имеют общую точку начала.
-                // Их положение и изгиб рассчитываются при рендере.
                 base.addChild(
                         "tail_" + i,
                         cube,
@@ -410,9 +437,18 @@ public final class BlackCatTailClient implements ClientModInitializer {
             float shakeStrength = wetTicks / 90.0F;
             shakeStrength = Math.max(0.0F, Math.min(1.0F, shakeStrength));
 
-            // Основание хвоста тоже плавно двигается.
+            float fear = Math.max(
+                    hitTicks / 35.0F,
+                    dangerTicks / 12.0F
+            );
+
+            // Испуганное положение основания
+            float idlePitch =
+                    -0.28F + (state.sneaking ? 0.20F : 0.0F);
+
             tailRoot.pitch =
-                    -0.28F + (state.sneaking ? 0.20F : 0.0F)
+                    idlePitch
+                    - fear * 0.65F
                     + (float) Math.sin(time * 0.075F) * 0.09F;
 
             tailRoot.yaw =
@@ -422,47 +458,58 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     * 0.30F * shakeStrength;
 
             tailRoot.roll =
-                    (float) Math.sin(time * 0.08F) * 0.07F;
-
-            // Волна изгиба идёт от основания к кончику.
-            for (int i = 0; i < segments.length; i++) {
-
-                float phase = time * 0.13F - i * 0.72F;
-                float tipStrength = 1.0F + i * 0.22F;
-
-                segmentPitch[i] =
-                        0.10F
-                        + (float) Math.sin(phase)
-                        * (0.10F + amount * 0.13F)
-                        * tipStrength
-                        + (float) Math.sin(time * 0.85F - i * 0.65F)
-                        * 0.13F * shakeStrength;
-
-                segmentYaw[i] =
-                        (float) Math.sin(phase * 0.85F)
-                        * (0.10F + amount * 0.14F)
-                        * tipStrength
-                        + (float) Math.sin(time * 0.85F - i * 0.65F)
-                        * 0.10F * shakeStrength;
-
-                segmentRoll[i] =
-                        (float) Math.sin(phase * 0.7F)
-                        * (0.045F + amount * 0.055F)
-                        + (i == segments.length - 1 ? -0.20F : 0.0F);
-            }
+                    (float) Math.sin(time * 0.08F) * 0.07F
+                    + (float) Math.sin(time * 1.8F) * 0.12F * fear;
 
             matrices.push();
 
             getContextModel().body.applyTransform(matrices);
             tailRoot.applyTransform(matrices);
 
-            for (int i = 0; i < segments.length; i++) {// Каждый следующий сегмент продолжает предыдущий.
-                matrices.multiply(
-                        RotationAxis.POSITIVE_Z.rotation(segmentRoll[i]));
-                matrices.multiply(
-                        RotationAxis.POSITIVE_Y.rotation(segmentYaw[i]));
-                matrices.multiply(
-                        RotationAxis.POSITIVE_X.rotation(segmentPitch[i]));
+            for (int i = 0; i < segments.length; i++) {
+
+                float phase = time * 0.13F - i * 0.72F;
+                float tipStrength = 1.0F + i * 0.22F;
+
+                // Обычная плавная волна
+                float pitch =
+                        0.10F
+                        + (float) Math.sin(phase)
+                        * (0.10F + amount * 0.13F)
+                        * tipStrength;float yaw =
+                        (float) Math.sin(phase * 0.85F)
+                        * (0.10F + amount * 0.14F)
+                        * tipStrength;
+
+                float roll =
+                        (float) Math.sin(phase * 0.7F)
+                        * (0.045F + amount * 0.055F);
+
+                // Испуганная дрожь
+                float trembling =
+                        (float) Math.sin(time * 2.8F + i * 1.7F)
+                        * 0.10F * fear;
+
+                pitch += trembling;
+                yaw += (float) Math.sin(time * 3.4F + i)
+                        * 0.12F * fear;
+
+                // Встряхивание после воды
+                pitch += (float) Math.sin(time * 0.85F - i * 0.65F)
+                        * 0.13F * shakeStrength;
+
+                yaw += (float) Math.sin(time * 0.85F - i * 0.65F)
+                        * 0.10F * shakeStrength;
+
+                // Кончик сильнее поджимается при испуге
+                if (i == segments.length - 1) {
+                    pitch -= fear * 0.25F;
+                    roll -= 0.20F;
+                }
+
+                // Реальное изменение толщины модели
+                matrices.push();
+                matrices.scale(thickness, thickness, 1.0F);
 
                 queue.submitModelPart(
                         segments[i],
@@ -478,7 +525,17 @@ public final class BlackCatTailClient implements ClientModInitializer {
                         0
                 );
 
-                // Перемещаем точку крепления к следующей части.
+                matrices.pop();
+
+                // Изгиб следующего сустава.
+                // Каждая часть продолжает предыдущую.
+                matrices.multiply(
+                        RotationAxis.POSITIVE_Z.rotation(roll));
+                matrices.multiply(
+                        RotationAxis.POSITIVE_Y.rotation(yaw));
+                matrices.multiply(
+                        RotationAxis.POSITIVE_X.rotation(pitch));
+
                 matrices.translate(0.0, 0.0, 2.65 / 16.0);
             }
 
