@@ -2,6 +2,9 @@ package dev.blackcattail;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRendererContext;
@@ -11,6 +14,7 @@ import net.minecraft.client.model.*;
 import net.minecraft.client.render.*;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.particle.ParticleTypes;
 import net.minecraft.util.Identifier;
 
 public final class BlackCatTailClient implements ClientModInitializer {
@@ -18,8 +22,13 @@ public final class BlackCatTailClient implements ClientModInitializer {
     private static final Identifier TAIL_TEXTURE =
             Identifier.of("black_cat_tail", "textures/entity/black_tail.png");
 
+    private static int wetTicks = 0;
+    private static int particleTimer = 0;
+    private static boolean wasTouchingWater = false;
+
     @Override
     public void onInitializeClient() {
+
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register(
             (entityType, renderer, helper, context) -> {
                 if (renderer instanceof PlayerEntityRenderer playerRenderer) {
@@ -27,6 +36,62 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 }
             }
         );
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null || client.world == null) {
+                wasTouchingWater = false;
+                wetTicks = 0;
+                return;
+            }
+
+            boolean inWater = client.player.isTouchingWater();
+
+            if (inWater) {
+                wasTouchingWater = true;
+                wetTicks = 0;
+                particleTimer = 0;
+            } else if (wasTouchingWater) {
+                wasTouchingWater = false;
+                wetTicks = 50;
+                particleTimer = 0;
+            }
+
+            if (wetTicks > 0) {
+                wetTicks--;
+
+                particleTimer++;
+
+                if (particleTimer >= 3) {
+                    particleTimer = 0;
+
+                    double yaw = Math.toRadians(client.player.getYaw());
+
+                    double x = client.player.getX()
+                            - Math.sin(yaw) * 0.35;
+
+                    double y = client.player.getY() + 0.9;
+
+                    double z = client.player.getZ()
+                            - Math.cos(yaw) * 0.35;
+
+                    client.world.addParticleClient(
+                            ParticleTypes.SPLASH,
+                            x, y, z,
+                            (Math.random() - 0.5) * 0.12,
+                            0.12 + Math.random() * 0.12,
+                            (Math.random() - 0.5) * 0.12
+                    );
+
+                    client.world.addParticleClient(
+                            ParticleTypes.FALLING_WATER,
+                            x, y + 0.15, z,
+                            (Math.random() - 0.5) * 0.08,
+                            -0.08,
+                            (Math.random() - 0.5) * 0.08
+                    );
+                }
+            }
+        });
     }
 
     private static final class CatTailFeature
@@ -40,12 +105,10 @@ public final class BlackCatTailClient implements ClientModInitializer {
             super(context);
 
             ModelData data = new ModelData();
-            ModelPartData root = data.getRoot();
-
-            ModelPartData base = root.addChild(
+            ModelPartData root = data.getRoot();ModelPartData base = root.addChild(
                     "tail_root",
                     ModelPartBuilder.create(),
-                    ModelTransform.origin(0.0F, 9.5F, 2.0F)
+                    ModelTransform.origin(0.0F, 0.0F, 2.0F)
             );
 
             ModelPartData parent = base;
@@ -108,10 +171,19 @@ public final class BlackCatTailClient implements ClientModInitializer {
             float amount = Math.min(1.0F, state.limbSwingAmplitude);
             float time = state.age;
 
+            boolean shaking = wetTicks > 0 && !state.touchingWater;
+
+            float shake = shaking
+                    ? (float) Math.sin(time * 1.8F) * 0.38F
+                    : 0.0F;
+
             tailRoot.pitch =
-                    -0.22F + (state.sneaking ? 0.20F : 0.0F);tailRoot.yaw =
+                    -0.22F + (state.sneaking ? 0.20F : 0.0F);
+
+            tailRoot.yaw =
                     (float) Math.sin(time * 0.10F) * 0.08F
-                    + (float) Math.sin(walk * 0.65F) * 0.13F * amount;
+                    + (float) Math.sin(walk * 0.65F) * 0.13F * amount
+                    + shake;
 
             for (int i = 0; i < segments.length; i++) {
                 float phase = time * 0.11F - i * 0.55F;
@@ -119,7 +191,10 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 segments[i].pitch =
                         0.10F + i * 0.075F
                         + (float) Math.sin(phase)
-                        * (0.035F + amount * 0.055F);
+                        * (0.035F + amount * 0.055F)
+                        + (shaking
+                        ? (float) Math.sin(time * 1.8F - i * 0.7F) * 0.12F
+                        : 0.0F);
 
                 segments[i].yaw =
                         (float) Math.sin(phase * 0.8F)
@@ -133,7 +208,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             getContextModel().body.applyTransform(matrices);
 
-            // Увеличиваем только толщину, не меняя длину.
+            // Толщина +25%, длина без изменений.
             matrices.scale(1.25F, 1.25F, 1.0F);
 
             queue.submitModelPart(
