@@ -2,6 +2,7 @@ package dev.blackcattail;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
@@ -19,6 +20,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
     private static final Identifier TAIL_TEXTURE =
             Identifier.ofVanilla("block/black_concrete");
 
+    private static int wetTicks = 0;
+    private static boolean wasTouchingWater = false;
+
     @Override
     public void onInitializeClient() {
 
@@ -29,6 +33,29 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 }
             }
         );
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+
+            if (client.player == null || client.world == null) {
+                wasTouchingWater = false;
+                wetTicks = 0;
+                return;
+            }
+
+            boolean inWater = client.player.isTouchingWater();
+
+            if (inWater) {
+                wasTouchingWater = true;
+                wetTicks = 0;
+            } else if (wasTouchingWater) {
+                wasTouchingWater = false;
+                wetTicks = 70;
+            }
+
+            if (wetTicks > 0) {
+                wetTicks--;
+            }
+        });
     }
 
     private static final class CatTailFeature
@@ -88,9 +115,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
             this.tailRoot =
                     modelData.createModel().getChild("tail_root");
 
-            ModelPart current = tailRoot;
-
-            for (int i = 0; i < segments.length; i++) {
+            ModelPart current = tailRoot;for (int i = 0; i < segments.length; i++) {
                 current = current.getChild("tail_" + i);
                 this.segments[i] = current;
             }
@@ -111,23 +136,40 @@ public final class BlackCatTailClient implements ClientModInitializer {
             float amount = Math.min(1.0F, state.limbSwingAmplitude);
             float time = state.age;
 
+            boolean shaking = wetTicks > 0;
+
+            float shake = shaking
+                    ? (float) Math.sin(time * 0.85F) * 0.42F
+                    : 0.0F;
+
             tailRoot.pitch =
-                    -0.22F + (state.sneaking ? 0.20F : 0.0F);tailRoot.yaw =
+                    -0.22F + (state.sneaking ? 0.20F : 0.0F);
+
+            tailRoot.yaw =
                     (float) Math.sin(time * 0.10F) * 0.08F
-                    + (float) Math.sin(walk * 0.65F) * 0.13F * amount;
+                    + (float) Math.sin(walk * 0.65F) * 0.13F * amount
+                    + shake;
 
             for (int i = 0; i < segments.length; i++) {
 
                 float phase = time * 0.11F - i * 0.55F;
 
+                float segmentShake = shaking
+                        ? (float) Math.sin(time * 0.85F - i * 0.65F) * 0.16F
+                        : 0.0F;
+
                 segments[i].pitch =
                         0.10F + i * 0.075F
                         + (float) Math.sin(phase)
-                        * (0.035F + amount * 0.055F);
+                        * (0.035F + amount * 0.055F)
+                        + segmentShake;
 
                 segments[i].yaw =
                         (float) Math.sin(phase * 0.8F)
-                        * (0.045F + amount * 0.07F);
+                        * (0.045F + amount * 0.07F)
+                        + (shaking
+                        ? (float) Math.sin(time * 0.85F - i * 0.65F) * 0.12F
+                        : 0.0F);
 
                 segments[i].roll =
                         (i == segments.length - 1) ? -0.28F : 0.0F;
