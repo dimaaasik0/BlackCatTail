@@ -6,12 +6,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRendererContext;
@@ -21,14 +15,17 @@ import net.minecraft.client.model.*;
 import net.minecraft.client.render.*;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 import org.lwjgl.glfw.GLFW;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
+import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
@@ -43,28 +40,23 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     .resolve("blackcattail.properties");
 
     private static final int[] COLORS = {
-            0x000000,
-            0xFFFFFF,
-            0xFF3030,
-            0x3060FF,
-            0x30CC50,
-            0xA040FF,
-            0x30DDDD,
-            0xFF9820
+            0x000000, 0xFFFFFF, 0xFF3030, 0x3060FF,
+            0x30CC50, 0xA040FF, 0x30DDDD, 0xFF9820,
+            0xFF69B4, 0xFFFF00, 0x795548, 0x808080,
+            0x00FF99, 0xFF00AA, 0x6633CC, 0x8B0000
     };
 
     private static final String[] COLOR_NAMES = {
-            "Чёрный",
-            "Белый",
-            "Красный",
-            "Синий",
-            "Зелёный",
-            "Фиолетовый",
-            "Голубой",
-            "Оранжевый"
+            "Чёрный", "Белый", "Красный", "Синий",
+            "Зелёный", "Фиолетовый", "Голубой", "Оранжевый",
+            "Розовый", "Жёлтый", "Коричневый", "Серый",
+            "Неоновый", "Малиновый", "Пурпурный", "Тёмно-красный"
     };
 
+    // 0 = однотонный, 1 = пятнистый, 2 = зомби
+    private static int style = 0;
     private static int colorIndex = 0;
+
     private static float thickness = 1.0F;
 
     private static int wetTicks = 0;
@@ -122,64 +114,92 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 wetTicks--;
             }
         });
-    }
+    }private static void loadSettings() {
 
-    private static void loadSettings() {if (!Files.exists(CONFIG_FILE)) {
+        if (!Files.exists(CONFIG_FILE)) {
             saveSettings();
             return;
         }
 
-        Properties properties = new Properties();
+        Properties p = new Properties();
 
         try (InputStream input = Files.newInputStream(CONFIG_FILE)) {
-            properties.load(input);
+            p.load(input);
 
             colorIndex = Integer.parseInt(
-                    properties.getProperty("color", "0")
-            );
+                    p.getProperty("color", "0"));
 
             thickness = Float.parseFloat(
-                    properties.getProperty("thickness", "1.0")
-            );
+                    p.getProperty("thickness", "1.0"));
+
+            style = Integer.parseInt(
+                    p.getProperty("style", "0"));
 
             colorIndex = Math.max(0,
                     Math.min(COLORS.length - 1, colorIndex));
 
             thickness = Math.max(0.5F,
-                    Math.min(1.8F, thickness));
+                    Math.min(3.0F, thickness));
+
+            style = Math.max(0, Math.min(2, style));
 
         } catch (Exception e) {
             colorIndex = 0;
             thickness = 1.0F;
+            style = 0;
         }
     }
 
     private static void saveSettings() {
 
-        Properties properties = new Properties();
+        Properties p = new Properties();
 
-        properties.setProperty("color",
-                Integer.toString(colorIndex));
-
-        properties.setProperty("thickness",
-                Float.toString(thickness));
+        p.setProperty("color", Integer.toString(colorIndex));
+        p.setProperty("thickness", Float.toString(thickness));
+        p.setProperty("style", Integer.toString(style));
 
         try {
             Files.createDirectories(CONFIG_FILE.getParent());
 
             try (OutputStream output =
                          Files.newOutputStream(CONFIG_FILE)) {
-                properties.store(output, "BlackCatTail Settings");
+                p.store(output, "BlackCatTail Settings");
             }
-
         } catch (IOException e) {
             e.printStackTrace();
         }
     }
 
+    private static int getSegmentColor(int index) {
+
+        if (style == 2) {
+            // Zombie: синяя одежда у основания,
+            // зелёная кожа на остальной части.
+            if (index < 2) {
+                return index == 0 ? 0x315BBA : 0x24458F;
+            }
+
+            return index % 2 == 0 ? 0x55A832 : 0x347D28;
+        }
+
+        if (style == 1) {
+            // Пятнистый стиль: чередующиеся цветные участки.
+            int base = COLORS[colorIndex];
+
+            if (index % 2 == 0) {
+                return base;
+            }
+
+            return (base ^ 0x00FFFFFF) & 0x00FFFFFF;
+        }
+
+        return COLORS[colorIndex];
+    }
+
     private static final class TailSettingsScreen extends Screen {
 
         private ButtonWidget colorButton;
+        private ButtonWidget styleButton;
         private ButtonWidget thicknessButton;
 
         TailSettingsScreen() {
@@ -190,7 +210,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
         protected void init() {
 
             int center = width / 2;
-            int y = height / 2 - 35;
+            int y = height / 2 - 65;
 
             colorButton = addDrawableChild(
                     ButtonWidget.builder(
@@ -198,33 +218,39 @@ public final class BlackCatTailClient implements ClientModInitializer {
                             button -> {
                                 colorIndex =
                                         (colorIndex + 1) % COLORS.length;
-
                                 saveSettings();
                                 updateButtons();
                             }
-                    ).dimensions(center - 100, y, 200, 22).build()
+                    ).dimensions(center - 105, y, 210, 22).build()
+            );
+
+            styleButton = addDrawableChild(
+                    ButtonWidget.builder(
+                            Text.literal("Стиль: " + getStyleName()),
+                            button -> {
+                                style = (style + 1) % 3;
+                                saveSettings();
+                                updateButtons();
+                            }
+                    ).dimensions(center - 105, y + 30, 210, 22).build()
             );
 
             addDrawableChild(
                     ButtonWidget.builder(
                             Text.literal("−"),
                             button -> {
-                                thickness = Math.max(
-                                        0.5F,
-                                        thickness - 0.1F
-                                );
-
+                                thickness = Math.max(0.5F, thickness - 0.1F);
                                 saveSettings();
                                 updateButtons();
                             }
-                    ).dimensions(center - 100, y + 30, 45, 22).build()
+                    ).dimensions(center - 105, y + 60, 45, 22).build()
             );
 
             thicknessButton = addDrawableChild(
                     ButtonWidget.builder(
                             Text.literal("Толщина: " + thickness),
                             button -> {}
-                    ).dimensions(center - 50, y + 30, 100, 22).build()
+                    ).dimensions(center - 55, y + 60, 110, 22).build()
             );
 
             addDrawableChild(
@@ -232,14 +258,11 @@ public final class BlackCatTailClient implements ClientModInitializer {
                             Text.literal("+"),
                             button -> {
                                 thickness = Math.min(
-                                        1.8F,
-                                        thickness + 0.1F
-                                );
-
+                                        3.0F, thickness + 0.1F);
                                 saveSettings();
                                 updateButtons();
                             }
-                    ).dimensions(center + 55, y + 30, 45, 22).build()
+                    ).dimensions(center + 60, y + 60, 45, 22).build()
             );
 
             addDrawableChild(
@@ -247,35 +270,44 @@ public final class BlackCatTailClient implements ClientModInitializer {
                             Text.literal("Сбросить настройки"),
                             button -> {
                                 colorIndex = 0;
-                                thickness = 1.0F;saveSettings();
+                                thickness = 1.0F;
+                                style = 0;
+                                saveSettings();
                                 updateButtons();
                             }
-                    ).dimensions(center - 100, y + 65, 200, 22).build()
+                    ).dimensions(center - 105, y + 95, 210, 22).build()
             );
 
             addDrawableChild(
                     ButtonWidget.builder(
                             Text.literal("Готово"),
                             button -> close()
-                    ).dimensions(center - 100, y + 95, 200, 22).build()
+                    ).dimensions(center - 105, y + 125, 210, 22).build()
             );
+        }
+
+        private String getStyleName() {
+            if (style == 1) return "Пятнистый";
+            if (style == 2) return "Zombie Tail";
+            return "Однотонный";
         }
 
         private void updateButtons() {
 
             if (colorButton != null) {
                 colorButton.setMessage(
-                        Text.literal("Цвет: " + COLOR_NAMES[colorIndex])
-                );
+                        Text.literal("Цвет: " + COLOR_NAMES[colorIndex]));
+            }
+
+            if (styleButton != null) {
+                styleButton.setMessage(
+                        Text.literal("Стиль: " + getStyleName()));
             }
 
             if (thicknessButton != null) {
                 thicknessButton.setMessage(
-                        Text.literal(
-                                "Толщина: " +
-                                String.format("%.1f", thickness)
-                        )
-                );
+                        Text.literal("Толщина: " +
+                                String.format("%.1f", thickness) + "x"));
             }
         }
 
@@ -286,10 +318,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 int mouseY,
                 float delta) {
 
-            context.fill(
-                    0, 0, width, height,
-                    0xC0101018
-            );
+            context.fill(0, 0, width, height, 0xC0101018);
 
             super.render(context, mouseX, mouseY, delta);
 
@@ -297,15 +326,15 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     textRenderer,
                     Text.literal("BLACK CAT TAIL"),
                     width / 2,
-                    height / 2 - 75,
+                    height / 2 - 105,
                     0xFFFFFF
             );
 
             context.drawCenteredTextWithShadow(
                     textRenderer,
-                    Text.literal("Настройки твоего хвоста"),
+                    Text.literal("Настройки хвоста"),
                     width / 2,
-                    height / 2 - 58,
+                    height / 2 - 88,
                     0xAAAAAA
             );
         }
@@ -330,9 +359,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
         CatTailFeature(
                 FeatureRendererContext<PlayerEntityRenderState, PlayerEntityModel> context) {
-            super(context);
-
-            ModelData data = new ModelData();
+            super(context);ModelData data = new ModelData();
             ModelPartData root = data.getRoot();
 
             ModelPartData base = root.addChild(
@@ -341,14 +368,12 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     ModelTransform.origin(0.0F, 9.5F, 2.0F)
             );
 
-            ModelPartData parent = base;
-
             for (int i = 0; i < segments.length; i++) {
 
                 float width = (i < 3
                         ? 1.45F - i * 0.12F
                         : 1.05F - (i - 3) * 0.12F)
-                        * 1.953125F * thickness;
+                        * 1.953125F;
 
                 ModelPartBuilder cube = ModelPartBuilder.create()
                         .uv(0, 0)
@@ -361,17 +386,15 @@ public final class BlackCatTailClient implements ClientModInitializer {
                                 3.0F
                         );
 
-                ModelPartData child = parent.addChild(
+                base.addChild(
                         "tail_" + i,
                         cube,
                         ModelTransform.origin(
                                 0.0F,
                                 0.0F,
-                                i == 0 ? 0.0F : 2.65F
+                                i * 2.65F
                         )
                 );
-
-                parent = child;
             }
 
             TexturedModelData modelData =
@@ -380,9 +403,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
             this.tailRoot =
                     modelData.createModel().getChild("tail_root");
 
-            ModelPart current = tailRoot;for (int i = 0; i < segments.length; i++) {
-                current = current.getChild("tail_" + i);
-                this.segments[i] = current;
+            for (int i = 0; i < segments.length; i++) {
+                this.segments[i] =
+                        tailRoot.getChild("tail_" + i);
             }
         }
 
@@ -403,12 +426,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             float shakeStrength = wetTicks / 90.0F;
             shakeStrength = Math.max(
-                    0.0F,
-                    Math.min(1.0F, shakeStrength)
-            );
-
-            float shake = (float) Math.sin(time * 0.85F)
-                    * 0.42F * shakeStrength;
+                    0.0F, Math.min(1.0F, shakeStrength));
 
             tailRoot.pitch =
                     -0.22F + (state.sneaking ? 0.20F : 0.0F);
@@ -417,7 +435,8 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     (float) Math.sin(time * 0.10F) * 0.08F
                     + (float) Math.sin(walk * 0.65F)
                     * 0.13F * amount
-                    + shake;
+                    + (float) Math.sin(time * 0.85F)
+                    * 0.42F * shakeStrength;
 
             for (int i = 0; i < segments.length; i++) {
 
@@ -441,26 +460,29 @@ public final class BlackCatTailClient implements ClientModInitializer {
                         ) * 0.12F * shakeStrength;
 
                 segments[i].roll =
-                        (i == segments.length - 1) ? -0.28F : 0.0F;
+                        i == segments.length - 1 ? -0.28F : 0.0F;
             }
 
             matrices.push();
 
             getContextModel().body.applyTransform(matrices);
+            tailRoot.applyTransform(matrices);
 
-            queue.submitModelPart(
-                    tailRoot,
-                    matrices,
-                    RenderLayers.entityCutoutNoCull(TAIL_TEXTURE),
-                    light,
-                    OverlayTexture.DEFAULT_UV,
-                    null,
-                    false,
-                    false,
-                    0xFF000000 | COLORS[colorIndex],
-                    null,
-                    0
-            );
+            for (int i = 0; i < segments.length; i++) {
+
+                queue.submitModelPart(
+                        segments[i],matrices,
+                        RenderLayers.entityCutoutNoCull(TAIL_TEXTURE),
+                        light,
+                        OverlayTexture.DEFAULT_UV,
+                        null,
+                        false,
+                        false,
+                        0xFF000000 | getSegmentColor(i),
+                        null,
+                        0
+                );
+            }
 
             matrices.pop();
         }
