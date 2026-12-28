@@ -133,6 +133,8 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             getContextModel().body.applyTransform(matrices);
 
+            matrices.scale(1.10F, 1.10F, 1.10F);
+
             queue.submitModelPart(
                     tailRoot,
                     matrices,
