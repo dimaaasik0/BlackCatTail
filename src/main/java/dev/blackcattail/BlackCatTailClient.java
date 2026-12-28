@@ -22,6 +22,7 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.RotationAxis;
 
 import org.lwjgl.glfw.GLFW;
 
@@ -56,7 +57,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
     // 0 = однотонный, 1 = пятнистый, 2 = зомби
     private static int style = 0;
     private static int colorIndex = 0;
-
     private static float thickness = 1.0F;
 
     private static int wetTicks = 0;
@@ -108,13 +108,13 @@ public final class BlackCatTailClient implements ClientModInitializer {
             } else if (wasTouchingWater) {
                 wasTouchingWater = false;
                 wetTicks = 90;
-            }
-
-            if (wetTicks > 0) {
+            }if (wetTicks > 0) {
                 wetTicks--;
             }
         });
-    }private static void loadSettings() {
+    }
+
+    private static void loadSettings() {
 
         if (!Files.exists(CONFIG_FILE)) {
             saveSettings();
@@ -126,21 +126,12 @@ public final class BlackCatTailClient implements ClientModInitializer {
         try (InputStream input = Files.newInputStream(CONFIG_FILE)) {
             p.load(input);
 
-            colorIndex = Integer.parseInt(
-                    p.getProperty("color", "0"));
+            colorIndex = Integer.parseInt(p.getProperty("color", "0"));
+            thickness = Float.parseFloat(p.getProperty("thickness", "1.0"));
+            style = Integer.parseInt(p.getProperty("style", "0"));
 
-            thickness = Float.parseFloat(
-                    p.getProperty("thickness", "1.0"));
-
-            style = Integer.parseInt(
-                    p.getProperty("style", "0"));
-
-            colorIndex = Math.max(0,
-                    Math.min(COLORS.length - 1, colorIndex));
-
-            thickness = Math.max(0.5F,
-                    Math.min(3.0F, thickness));
-
+            colorIndex = Math.max(0, Math.min(COLORS.length - 1, colorIndex));
+            thickness = Math.max(0.5F, Math.min(3.0F, thickness));
             style = Math.max(0, Math.min(2, style));
 
         } catch (Exception e) {
@@ -161,8 +152,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
         try {
             Files.createDirectories(CONFIG_FILE.getParent());
 
-            try (OutputStream output =
-                         Files.newOutputStream(CONFIG_FILE)) {
+            try (OutputStream output = Files.newOutputStream(CONFIG_FILE)) {
                 p.store(output, "BlackCatTail Settings");
             }
         } catch (IOException e) {
@@ -173,8 +163,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
     private static int getSegmentColor(int index) {
 
         if (style == 2) {
-            // Zombie: синяя одежда у основания,
-            // зелёная кожа на остальной части.
             if (index < 2) {
                 return index == 0 ? 0x315BBA : 0x24458F;
             }
@@ -183,7 +171,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
         }
 
         if (style == 1) {
-            // Пятнистый стиль: чередующиеся цветные участки.
             int base = COLORS[colorIndex];
 
             if (index % 2 == 0) {
@@ -216,8 +203,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     ButtonWidget.builder(
                             Text.literal("Цвет: " + COLOR_NAMES[colorIndex]),
                             button -> {
-                                colorIndex =
-                                        (colorIndex + 1) % COLORS.length;
+                                colorIndex = (colorIndex + 1) % COLORS.length;
                                 saveSettings();
                                 updateButtons();
                             }
@@ -244,9 +230,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                                 updateButtons();
                             }
                     ).dimensions(center - 105, y + 60, 45, 22).build()
-            );
-
-            thicknessButton = addDrawableChild(
+            );thicknessButton = addDrawableChild(
                     ButtonWidget.builder(
                             Text.literal("Толщина: " + thickness),
                             button -> {}
@@ -257,8 +241,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     ButtonWidget.builder(
                             Text.literal("+"),
                             button -> {
-                                thickness = Math.min(
-                                        3.0F, thickness + 0.1F);
+                                thickness = Math.min(3.0F, thickness + 0.1F);
                                 saveSettings();
                                 updateButtons();
                             }
@@ -319,7 +302,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 float delta) {
 
             context.fill(0, 0, width, height, 0xC0101018);
-
             super.render(context, mouseX, mouseY, delta);
 
             context.drawCenteredTextWithShadow(
@@ -357,12 +339,16 @@ public final class BlackCatTailClient implements ClientModInitializer {
         private final ModelPart tailRoot;
         private final ModelPart[] segments = new ModelPart[5];
 
+        private final float[] segmentPitch = new float[5];
+        private final float[] segmentYaw = new float[5];
+        private final float[] segmentRoll = new float[5];
+
         CatTailFeature(
                 FeatureRendererContext<PlayerEntityRenderState, PlayerEntityModel> context) {
-            super(context);ModelData data = new ModelData();
-            ModelPartData root = data.getRoot();
+            super(context);
 
-            ModelPartData base = root.addChild(
+            ModelData data = new ModelData();
+            ModelPartData root = data.getRoot();ModelPartData base = root.addChild(
                     "tail_root",
                     ModelPartBuilder.create(),
                     ModelTransform.origin(0.0F, 9.5F, 2.0F)
@@ -386,14 +372,12 @@ public final class BlackCatTailClient implements ClientModInitializer {
                                 3.0F
                         );
 
+                // Части имеют общую точку начала.
+                // Их положение и изгиб рассчитываются при рендере.
                 base.addChild(
                         "tail_" + i,
                         cube,
-                        ModelTransform.origin(
-                                0.0F,
-                                0.0F,
-                                i * 2.65F
-                        )
+                        ModelTransform.origin(0.0F, 0.0F, 0.0F)
                 );
             }
 
@@ -404,8 +388,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     modelData.createModel().getChild("tail_root");
 
             for (int i = 0; i < segments.length; i++) {
-                this.segments[i] =
-                        tailRoot.getChild("tail_" + i);
+                this.segments[i] = tailRoot.getChild("tail_" + i);
             }
         }
 
@@ -425,42 +408,47 @@ public final class BlackCatTailClient implements ClientModInitializer {
             float time = state.age;
 
             float shakeStrength = wetTicks / 90.0F;
-            shakeStrength = Math.max(
-                    0.0F, Math.min(1.0F, shakeStrength));
+            shakeStrength = Math.max(0.0F, Math.min(1.0F, shakeStrength));
 
+            // Основание хвоста тоже плавно двигается.
             tailRoot.pitch =
-                    -0.22F + (state.sneaking ? 0.20F : 0.0F);
+                    -0.28F + (state.sneaking ? 0.20F : 0.0F)
+                    + (float) Math.sin(time * 0.075F) * 0.09F;
 
             tailRoot.yaw =
-                    (float) Math.sin(time * 0.10F) * 0.08F
-                    + (float) Math.sin(walk * 0.65F)
-                    * 0.13F * amount
+                    (float) Math.sin(time * 0.10F) * 0.12F
+                    + (float) Math.sin(walk * 0.65F) * 0.16F * amount
                     + (float) Math.sin(time * 0.85F)
-                    * 0.42F * shakeStrength;
+                    * 0.30F * shakeStrength;
 
+            tailRoot.roll =
+                    (float) Math.sin(time * 0.08F) * 0.07F;
+
+            // Волна изгиба идёт от основания к кончику.
             for (int i = 0; i < segments.length; i++) {
 
-                float phase = time * 0.11F - i * 0.55F;
+                float phase = time * 0.13F - i * 0.72F;
+                float tipStrength = 1.0F + i * 0.22F;
 
-                float segmentShake =
-                        (float) Math.sin(time * 0.85F - i * 0.65F)
-                        * 0.16F * shakeStrength;
-
-                segments[i].pitch =
-                        0.10F + i * 0.075F
+                segmentPitch[i] =
+                        0.10F
                         + (float) Math.sin(phase)
-                        * (0.035F + amount * 0.055F)
-                        + segmentShake;
+                        * (0.10F + amount * 0.13F)
+                        * tipStrength
+                        + (float) Math.sin(time * 0.85F - i * 0.65F)
+                        * 0.13F * shakeStrength;
 
-                segments[i].yaw =
-                        (float) Math.sin(phase * 0.8F)
-                        * (0.045F + amount * 0.07F)
-                        + (float) Math.sin(
-                                time * 0.85F - i * 0.65F
-                        ) * 0.12F * shakeStrength;
+                segmentYaw[i] =
+                        (float) Math.sin(phase * 0.85F)
+                        * (0.10F + amount * 0.14F)
+                        * tipStrength
+                        + (float) Math.sin(time * 0.85F - i * 0.65F)
+                        * 0.10F * shakeStrength;
 
-                segments[i].roll =
-                        i == segments.length - 1 ? -0.28F : 0.0F;
+                segmentRoll[i] =
+                        (float) Math.sin(phase * 0.7F)
+                        * (0.045F + amount * 0.055F)
+                        + (i == segments.length - 1 ? -0.20F : 0.0F);
             }
 
             matrices.push();
@@ -468,10 +456,17 @@ public final class BlackCatTailClient implements ClientModInitializer {
             getContextModel().body.applyTransform(matrices);
             tailRoot.applyTransform(matrices);
 
-            for (int i = 0; i < segments.length; i++) {
+            for (int i = 0; i < segments.length; i++) {// Каждый следующий сегмент продолжает предыдущий.
+                matrices.multiply(
+                        RotationAxis.POSITIVE_Z.rotation(segmentRoll[i]));
+                matrices.multiply(
+                        RotationAxis.POSITIVE_Y.rotation(segmentYaw[i]));
+                matrices.multiply(
+                        RotationAxis.POSITIVE_X.rotation(segmentPitch[i]));
 
                 queue.submitModelPart(
-                        segments[i],matrices,
+                        segments[i],
+                        matrices,
                         RenderLayers.entityCutoutNoCull(TAIL_TEXTURE),
                         light,
                         OverlayTexture.DEFAULT_UV,
@@ -482,6 +477,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
                         null,
                         0
                 );
+
+                // Перемещаем точку крепления к следующей части.
+                matrices.translate(0.0, 0.0, 2.65 / 16.0);
             }
 
             matrices.pop();
