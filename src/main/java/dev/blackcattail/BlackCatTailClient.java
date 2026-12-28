@@ -45,7 +45,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
             ModelPartData base = root.addChild(
                     "tail_root",
                     ModelPartBuilder.create(),
-                    ModelTransform.origin(0.0F, 0.0F, 2.2F)
+                    ModelTransform.origin(0.0F, 9.5F, 2.0F)
             );
 
             ModelPartData parent = base;
@@ -55,17 +55,15 @@ public final class BlackCatTailClient implements ClientModInitializer {
                         ? 1.45F - i * 0.12F
                         : 1.05F - (i - 3) * 0.12F;
 
-                float depth = width;
-
                 ModelPartBuilder cube = ModelPartBuilder.create()
                         .uv(0, 0)
                         .cuboid(
                                 -width / 2.0F,
+                                -width / 2.0F,
                                 0.0F,
-                                -depth / 2.0F,
                                 width,
-                                3.0F,
-                                depth
+                                width,
+                                3.0F
                         );
 
                 ModelPartData child = parent.addChild(
@@ -73,8 +71,8 @@ public final class BlackCatTailClient implements ClientModInitializer {
                         cube,
                         ModelTransform.origin(
                                 0.0F,
-                                i == 0 ? 0.0F : 2.65F,
-                                i == 0 ? 0.0F : 0.95F
+                                0.0F,
+                                i == 0 ? 0.0F : 2.65F
                         )
                 );
 
@@ -108,15 +106,13 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             float walk = state.limbSwingAnimationProgress;
             float amount = Math.min(1.0F, state.limbSwingAmplitude);
-            float time = state.age;// Tail attachment and movement.
-            tailRoot.pitch =
-                    -0.22F + (state.sneaking ? 0.20F : 0.0F);
+            float time = state.age;
 
-            tailRoot.yaw =
+            tailRoot.pitch =
+                    -0.22F + (state.sneaking ? 0.20F : 0.0F);tailRoot.yaw =
                     (float) Math.sin(time * 0.10F) * 0.08F
                     + (float) Math.sin(walk * 0.65F) * 0.13F * amount;
 
-            // Animate all five tail segments.
             for (int i = 0; i < segments.length; i++) {
                 float phase = time * 0.11F - i * 0.55F;
 
@@ -135,7 +131,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             matrices.push();
 
-            // Follow the player's torso rotation and crouching pose.
             getContextModel().body.applyTransform(matrices);
 
             queue.submitModelPart(
