@@ -111,8 +111,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 return;
             }var player = client.player;
 
-            // Мяуканье только при получении урона игроком.
-            // Атаки самого игрока на мобов звук не вызывают.
             int currentHurtTime = player.hurtTime;
 
             if (currentHurtTime > previousHurtTime
@@ -129,7 +127,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             previousHurtTime = currentHurtTime;
 
-            // Реакция хвоста на удар.
             if (currentHurtTime > 0) {
                 hitTicks = 18;
                 dangerTicks = Math.min(100, dangerTicks + 3);
@@ -137,7 +134,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 hitTicks--;
             }
 
-            // Поиск враждебных мобов.
             boolean hostileNearby =
                     !client.world.getEntitiesByClass(
                             HostileEntity.class,
@@ -151,7 +147,6 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 dangerTicks = Math.max(0, dangerTicks - 1);
             }
 
-            // Реакция на воду.
             boolean inWater = player.isTouchingWater();
 
             if (inWater) {
@@ -222,16 +217,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
     private static int getSegmentColor(int index) {
 
-        // Белая основа и розовый кончик.
         if (style == 3) {
-            if (index < 3) {
-                return 0xFFFFFF;
-            }
-
-            if (index == 3) {
-                return 0xF5A6C8;
-            }
-
+            if (index < 3) return 0xFFFFFF;
+            if (index == 3) return 0xF5A6C8;
             return 0xFF70B5;
         }
 
@@ -246,9 +234,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
         if (style == 1) {
             int base = COLORS[colorIndex];
 
-            if (index % 2 == 0) {
-                return base;
-            }return (base ^ 0x00FFFFFF) & 0x00FFFFFF;
+            if (index % 2 == 0) return base;
+
+            return (base ^ 0x00FFFFFF) & 0x00FFFFFF;
         }
 
         return COLORS[colorIndex];
@@ -259,9 +247,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
         private ButtonWidget colorButton;
         private ButtonWidget styleButton;
         private ButtonWidget thicknessButton;
-        private ButtonWidget meowButton;
-
-        TailSettingsScreen() {
+        private ButtonWidget meowButton;TailSettingsScreen() {
             super(Text.literal("BlackCatTail Settings"));
         }
 
@@ -353,20 +339,20 @@ public final class BlackCatTailClient implements ClientModInitializer {
                             button -> close()
                     ).dimensions(center - 105, y + 144, 210, 22).build()
             );
-        }private String getMeowName() {
+        }
+
+        private String getMeowName() {
             return meowEnabled ? "Включено" : "Выключено";
         }
 
         private String getStyleName() {
             if (style == 1) return "Пятнистый";
             if (style == 2) return "Zombie Tail";
-            if (style == 3) return "Пушистый фурри";
+            if (style == 3) return "Пушистый хвост фурри";
             return "Однотонный";
         }
 
-        private void updateButtons() {
-
-            if (colorButton != null) {
+        private void updateButtons() {if (colorButton != null) {
                 colorButton.setMessage(
                         Text.literal("Цвет: " + COLOR_NAMES[colorIndex]));
             }
@@ -448,85 +434,91 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     ModelTransform.origin(0.0F, 9.5F, 2.0F)
             );
 
-            for (int i = 0; i < segments.length; i++) {
+            for (int i = 0; i < 5; i++) {
 
-                float width =
-                        (i < 3
-                                ? 1.45F - i * 0.12F
-                                : 1.05F - (i - 3) * 0.12F)
-                                * 1.953125F;
+                float normalWidth = 1.45F - i * 0.12F;
 
-                // Обычный сегмент.
+                // Обычный хвост для остальных стилей.
                 base.addChild(
                         "tail_" + i,
                         ModelPartBuilder.create()
                                 .uv(0, 0)
                                 .cuboid(
-                                        -width / 2.0F,
-                                        -width / 2.0F,
+                                        -normalWidth / 2.0F,
+                                        -normalWidth / 2.0F,
                                         0.0F,
-                                        width,
-                                        width,
+                                        normalWidth,
+                                        normalWidth,
                                         3.0F
                                 ),
                         ModelTransform.origin(0.0F, 0.0F, 0.0F)
-                );// Объёмная основа пушистого хвоста.
+                );
+
+                // Большая округлая основа пушистого хвоста.
+                float fluffyWidth = 4.4F - i * 0.28F;
+
                 base.addChild(
                         "fluffy_core_" + i,
                         ModelPartBuilder.create()
                                 .uv(0, 0)
                                 .cuboid(
-                                        -1.85F,
-                                        -1.85F,
-                                        -0.08F,
-                                        3.7F,
-                                        3.7F,
-                                        3.2F
+                                        -fluffyWidth / 2.0F,
+                                        -fluffyWidth / 2.0F,
+                                        -0.15F,fluffyWidth,
+                                        fluffyWidth,
+                                        3.5F
                                 ),
                         ModelTransform.origin(0.0F, 0.0F, 0.0F)
                 );
 
-                // Прядки шерсти.
+                // Объёмные прядки вокруг хвоста.
+                float side = fluffyWidth / 2.0F;
+
                 ModelPartBuilder fur = ModelPartBuilder.create();
 
+                // Левая сторона.
                 fur.uv(0, 0).cuboid(
-                        -2.15F, -1.15F, 0.35F,
-                        0.65F, 0.85F, 2.2F
+                        -side - 0.55F, -1.05F, 0.15F,
+                        0.85F, 1.15F, 2.7F
+                );
+
+                // Правая сторона.
+                fur.uv(0, 0).cuboid(
+                        side - 0.30F, -1.05F, 0.15F,
+                        0.85F, 1.15F, 2.7F
+                );
+
+                // Верхняя шерсть.
+                fur.uv(0, 0).cuboid(
+                        -1.15F, -side - 0.55F, 0.25F,
+                        1.15F, 0.85F, 2.5F
                 );
 
                 fur.uv(0, 0).cuboid(
-                        1.50F, -1.15F, 0.35F,
-                        0.65F, 0.85F, 2.2F
+                        0.35F, -side - 0.45F, 0.45F,
+                        0.95F, 0.8F, 2.3F
+                );
+
+                // Нижняя шерсть.
+                fur.uv(0, 0).cuboid(
+                        -1.15F, side - 0.30F, 0.25F,
+                        1.15F, 0.85F, 2.5F
                 );
 
                 fur.uv(0, 0).cuboid(
-                        -1.35F, -2.15F, 0.55F,
-                        0.85F, 0.65F, 2.0F
+                        0.35F, side - 0.35F, 0.45F,
+                        0.95F, 0.8F, 2.3F
+                );
+
+                // Дополнительные маленькие прядки.
+                fur.uv(0, 0).cuboid(
+                        -1.9F, -1.8F, 0.8F,
+                        0.85F, 0.75F, 2.0F
                 );
 
                 fur.uv(0, 0).cuboid(
-                        -1.35F, 1.50F, 0.55F,
-                        0.85F, 0.65F, 2.0F
-                );
-
-                fur.uv(0, 0).cuboid(
-                        -1.85F, -1.55F, 1.0F,
-                        0.65F, 0.55F, 1.7F
-                );
-
-                fur.uv(0, 0).cuboid(
-                        1.20F, 0.85F, 0.7F,
-                        0.65F, 0.55F, 1.9F
-                );
-
-                fur.uv(0, 0).cuboid(
-                        -0.35F, -2.0F, 1.4F,
-                        0.7F, 0.55F, 1.4F
-                );
-
-                fur.uv(0, 0).cuboid(
-                        -0.35F, 1.45F, 1.2F,
-                        0.7F, 0.55F, 1.5F
+                        1.1F, 1.1F, 0.7F,
+                        0.85F, 0.75F, 2.1F
                 );
 
                 base.addChild(
@@ -541,9 +533,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             ModelPart model = modelData.createModel();
 
-            this.tailRoot = model.getChild("tail_root");
+            tailRoot = model.getChild("tail_root");
 
-            for (int i = 0; i < segments.length; i++) {
+            for (int i = 0; i < 5; i++) {
                 segments[i] = tailRoot.getChild("tail_" + i);
                 fluffyCores[i] = tailRoot.getChild("fluffy_core_" + i);
                 furTufts[i] = tailRoot.getChild("fur_tufts_" + i);
@@ -610,7 +602,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
             getContextModel().body.applyTransform(matrices);
             tailRoot.applyTransform(matrices);
 
-            for (int i = 0; i < segments.length; i++) {
+            for (int i = 0; i < 5; i++) {
 
                 float phase = time * 0.13F - i * 0.72F;
                 float tipStrength = 1.0F + i * 0.22F;
@@ -630,28 +622,24 @@ public final class BlackCatTailClient implements ClientModInitializer {
                         (float) Math.sin(phase * 0.7F)
                         * (0.045F + amount * 0.055F);
 
-                // Дрожь рядом с мобом.
                 pitch += (float) Math.sin(time * 1.7F + i * 1.2F)
                         * 0.025F * danger;
 
                 yaw += (float) Math.sin(time * 2.0F + i * 0.9F)
                         * 0.035F * danger;
 
-                // Дрожь после получения удара.
                 pitch += (float) Math.sin(time * 5.2F + i * 1.5F)
                         * 0.065F * hitShake;
 
                 yaw += (float) Math.sin(time * 6.0F + i * 1.1F)
                         * 0.055F * hitShake;
 
-                // Встряхивание после выхода из воды.
                 pitch += (float) Math.sin(time * 0.85F - i * 0.65F)
                         * 0.13F * shakeStrength;
 
                 yaw += (float) Math.sin(time * 0.85F - i * 0.65F)
                         * 0.10F * shakeStrength;
 
-                // Обхватывание ноги при опасности.
                 yaw += wrapYaw[i] * danger;
                 pitch += wrapPitch[i] * danger;
 
@@ -666,11 +654,12 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 }
 
                 matrices.push();
+
                 matrices.scale(thickness, thickness, 1.0F);
 
                 int color = 0xFF000000 | getSegmentColor(i);
 
-                // Пушистая геометрия включается при выборе стиля 3.
+                // Пушистый стиль: объёмная основа и шерсть.
                 if (fluffy) {
 
                     queue.submitModelPart(
@@ -700,23 +689,24 @@ public final class BlackCatTailClient implements ClientModInitializer {
                             null,
                             0
                     );
-                }
 
-                // Основной сегмент хвоста.
-                queue.submitModelPart(segments[i],
-                        matrices,
-                        RenderLayers.entityCutoutNoCull(TAIL_TEXTURE),
-                        light,
-                        OverlayTexture.DEFAULT_UV,
-                        null,
-                        false,
-                        false,
-                        color,
-                        null,
-                        0
-                );
+                } else {
 
-                matrices.pop();
+                    // Обычные стили.
+                    queue.submitModelPart(
+                            segments[i],
+                            matrices,
+                            RenderLayers.entityCutoutNoCull(TAIL_TEXTURE),
+                            light,
+                            OverlayTexture.DEFAULT_UV,
+                            null,
+                            false,
+                            false,
+                            color,
+                            null,
+                            0
+                    );
+                }matrices.pop();
 
                 matrices.multiply(
                         RotationAxis.POSITIVE_Z.rotation(roll));
