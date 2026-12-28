@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 
 import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.sound.SoundEvents;
 
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
@@ -60,6 +61,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
     private static int colorIndex = 0;
     private static float thickness = 1.0F;
 
+    private static boolean meowEnabled = true;
+    private static boolean wasHurt = false;
+
     private static int wetTicks = 0;
     private static boolean wasTouchingWater = false;
 
@@ -103,11 +107,25 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 wetTicks = 0;
                 hitTicks = 0;
                 dangerTicks = 0;
+                wasHurt = false;
                 return;
+            }var player = client.player;
+
+            // Мяуканье только для пушистого хвоста.
+            boolean hurtNow = player.hurtTime > 0;
+
+            if (hurtNow && !wasHurt && style == 3 && meowEnabled) {
+                player.playSound(
+                        SoundEvents.ENTITY_CAT_HURT,
+                        0.9F,
+                        1.0F
+                );
             }
 
-            var player = client.player;// Реакция на удар.
-            if (player.hurtTime > 0) {
+            wasHurt = hurtNow;
+
+            // Реакция хвоста на удар.
+            if (hurtNow) {
                 hitTicks = 18;
                 dangerTicks = Math.min(100, dangerTicks + 3);
             } else if (hitTicks > 0) {
@@ -122,11 +140,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
                             mob -> mob.isAlive()
                     ).isEmpty();
 
-            // Пять секунд рядом с мобом для полного испуга.
             if (hostileNearby) {
                 dangerTicks = Math.min(100, dangerTicks + 1);
             } else {
-                // Плавное отпускание ноги после ухода моба.
                 dangerTicks = Math.max(0, dangerTicks - 1);
             }
 
@@ -162,15 +178,19 @@ public final class BlackCatTailClient implements ClientModInitializer {
             colorIndex = Integer.parseInt(p.getProperty("color", "0"));
             thickness = Float.parseFloat(p.getProperty("thickness", "1.0"));
             style = Integer.parseInt(p.getProperty("style", "0"));
+            meowEnabled = Boolean.parseBoolean(
+                    p.getProperty("meow", "true")
+            );
 
             colorIndex = Math.max(0, Math.min(COLORS.length - 1, colorIndex));
             thickness = Math.max(0.5F, Math.min(3.0F, thickness));
-            style = Math.max(0, Math.min(2, style));
+            style = Math.max(0, Math.min(3, style));
 
         } catch (Exception e) {
             colorIndex = 0;
             thickness = 1.0F;
             style = 0;
+            meowEnabled = true;
         }
     }
 
@@ -181,6 +201,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
         p.setProperty("color", Integer.toString(colorIndex));
         p.setProperty("thickness", Float.toString(thickness));
         p.setProperty("style", Integer.toString(style));
+        p.setProperty("meow", Boolean.toString(meowEnabled));
 
         try {
             Files.createDirectories(CONFIG_FILE.getParent());
@@ -194,6 +215,19 @@ public final class BlackCatTailClient implements ClientModInitializer {
     }
 
     private static int getSegmentColor(int index) {
+
+        // Новый бело-розовый пушистый хвост.
+        if (style == 3) {
+            if (index < 3) {
+                return 0xFFFFFF;
+            }
+
+            if (index == 3) {
+                return 0xF5A6C8;
+            }
+
+            return 0xFF70B5;
+        }
 
         if (style == 2) {
             if (index < 2) {
@@ -216,11 +250,10 @@ public final class BlackCatTailClient implements ClientModInitializer {
         return COLORS[colorIndex];
     }
 
-    private static final class TailSettingsScreen extends Screen {
-
-        private ButtonWidget colorButton;
+    private static final class TailSettingsScreen extends Screen {private ButtonWidget colorButton;
         private ButtonWidget styleButton;
         private ButtonWidget thicknessButton;
+        private ButtonWidget meowButton;
 
         TailSettingsScreen() {
             super(Text.literal("BlackCatTail Settings"));
@@ -230,12 +263,13 @@ public final class BlackCatTailClient implements ClientModInitializer {
         protected void init() {
 
             int center = width / 2;
-            int y = height / 2 - 65;
+            int y = height / 2 - 85;
 
             colorButton = addDrawableChild(
                     ButtonWidget.builder(
                             Text.literal("Цвет: " + COLOR_NAMES[colorIndex]),
-                            button -> {colorIndex = (colorIndex + 1) % COLORS.length;
+                            button -> {
+                                colorIndex = (colorIndex + 1) % COLORS.length;
                                 saveSettings();
                                 updateButtons();
                             }
@@ -246,11 +280,11 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     ButtonWidget.builder(
                             Text.literal("Стиль: " + getStyleName()),
                             button -> {
-                                style = (style + 1) % 3;
+                                style = (style + 1) % 4;
                                 saveSettings();
                                 updateButtons();
                             }
-                    ).dimensions(center - 105, y + 30, 210, 22).build()
+                    ).dimensions(center - 105, y + 27, 210, 22).build()
             );
 
             addDrawableChild(
@@ -261,14 +295,14 @@ public final class BlackCatTailClient implements ClientModInitializer {
                                 saveSettings();
                                 updateButtons();
                             }
-                    ).dimensions(center - 105, y + 60, 45, 22).build()
+                    ).dimensions(center - 105, y + 54, 45, 22).build()
             );
 
             thicknessButton = addDrawableChild(
                     ButtonWidget.builder(
                             Text.literal("Толщина: " + thickness),
                             button -> {}
-                    ).dimensions(center - 55, y + 60, 110, 22).build()
+                    ).dimensions(center - 55, y + 54, 110, 22).build()
             );
 
             addDrawableChild(
@@ -279,7 +313,18 @@ public final class BlackCatTailClient implements ClientModInitializer {
                                 saveSettings();
                                 updateButtons();
                             }
-                    ).dimensions(center + 60, y + 60, 45, 22).build()
+                    ).dimensions(center + 60, y + 54, 45, 22).build()
+            );
+
+            meowButton = addDrawableChild(
+                    ButtonWidget.builder(
+                            Text.literal("Мяуканье: " + getMeowName()),
+                            button -> {
+                                meowEnabled = !meowEnabled;
+                                saveSettings();
+                                updateButtons();
+                            }
+                    ).dimensions(center - 105, y + 84, 210, 22).build()
             );
 
             addDrawableChild(
@@ -289,23 +334,27 @@ public final class BlackCatTailClient implements ClientModInitializer {
                                 colorIndex = 0;
                                 thickness = 1.0F;
                                 style = 0;
+                                meowEnabled = true;
                                 saveSettings();
                                 updateButtons();
                             }
-                    ).dimensions(center - 105, y + 95, 210, 22).build()
+                    ).dimensions(center - 105, y + 114, 210, 22).build()
             );
 
             addDrawableChild(
                     ButtonWidget.builder(
                             Text.literal("Готово"),
                             button -> close()
-                    ).dimensions(center - 105, y + 125, 210, 22).build()
+                    ).dimensions(center - 105, y + 144, 210, 22).build()
             );
         }
 
-        private String getStyleName() {
+        private String getMeowName() {
+            return meowEnabled ? "Включено" : "Выключено";
+        }private String getStyleName() {
             if (style == 1) return "Пятнистый";
             if (style == 2) return "Zombie Tail";
+            if (style == 3) return "Пушистый фурри";
             return "Однотонный";
         }
 
@@ -326,6 +375,11 @@ public final class BlackCatTailClient implements ClientModInitializer {
                         Text.literal("Толщина: " +
                                 String.format("%.1f", thickness) + "x"));
             }
+
+            if (meowButton != null) {
+                meowButton.setMessage(
+                        Text.literal("Мяуканье: " + getMeowName()));
+            }
         }
 
         @Override
@@ -342,13 +396,15 @@ public final class BlackCatTailClient implements ClientModInitializer {
                     textRenderer,
                     Text.literal("BLACK CAT TAIL"),
                     width / 2,
-                    height / 2 - 105,
+                    height / 2 - 112,
                     0xFFFFFF
-            );context.drawCenteredTextWithShadow(
+            );
+
+            context.drawCenteredTextWithShadow(
                     textRenderer,
                     Text.literal("Настройки хвоста"),
                     width / 2,
-                    height / 2 - 88,
+                    height / 2 - 98,
                     0xAAAAAA
             );
         }
@@ -386,10 +442,16 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             for (int i = 0; i < segments.length; i++) {
 
-                float width = (i < 3
-                        ? 1.45F - i * 0.12F
-                        : 1.05F - (i - 3) * 0.12F)
-                        * 1.953125F;
+                float width;
+
+                if (style == 3) {
+                    width = 2.35F - i * 0.12F;
+                } else {
+                    width = (i < 3
+                            ? 1.45F - i * 0.12F
+                            : 1.05F - (i - 3) * 0.12F)
+                            * 1.953125F;
+                }
 
                 ModelPartBuilder cube = ModelPartBuilder.create()
                         .uv(0, 0)
@@ -401,6 +463,50 @@ public final class BlackCatTailClient implements ClientModInitializer {
                                 width,
                                 3.0F
                         );
+
+                // Небольшие выступы шерсти для пушистой формы.
+                // Они добавляются на каждый сегмент.
+                if (style == 3) {
+
+                    float fur = 0.35F;
+
+                    cube
+                            .uv(0, 0)
+                            .cuboid(
+                                    -width / 2.0F - fur,-width / 2.0F + 0.25F,
+                                    0.45F,
+                                    fur,
+                                    0.65F,
+                                    2.1F
+                            )
+                            .uv(0, 0)
+                            .cuboid(
+                                    width / 2.0F,
+                                    -width / 2.0F + 0.25F,
+                                    0.45F,
+                                    fur,
+                                    0.65F,
+                                    2.1F
+                            )
+                            .uv(0, 0)
+                            .cuboid(
+                                    -width / 2.0F + 0.2F,
+                                    -width / 2.0F - fur,
+                                    0.65F,
+                                    0.65F,
+                                    fur,
+                                    1.8F
+                            )
+                            .uv(0, 0)
+                            .cuboid(
+                                    -width / 2.0F + 0.2F,
+                                    width / 2.0F,
+                                    0.65F,
+                                    0.65F,
+                                    fur,
+                                    1.8F
+                            );
+                }
 
                 base.addChild(
                         "tail_" + i,
@@ -467,21 +573,14 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             tailRoot.roll =
                     (float) Math.sin(time * 0.08F) * 0.07F
-                    + (float) Math.sin(time * 1.8F) * 0.025F * danger;// Сила обхватывания каждого сегмента.
+                    + (float) Math.sin(time * 1.8F) * 0.025F * danger;
+
             float[] wrapYaw = {
-                    0.15F,
-                    0.40F,
-                    0.75F,
-                    1.05F,
-                    1.30F
+                    0.15F, 0.40F, 0.75F, 1.05F, 1.30F
             };
 
             float[] wrapPitch = {
-                    -0.05F,
-                    -0.15F,
-                    -0.30F,
-                    -0.45F,
-                    -0.55F
+                    -0.05F, -0.15F, -0.30F, -0.45F, -0.55F
             };
 
             matrices.push();
@@ -492,9 +591,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
             for (int i = 0; i < segments.length; i++) {
 
                 float phase = time * 0.13F - i * 0.72F;
-                float tipStrength = 1.0F + i * 0.22F;
-
-                float pitch =
+                float tipStrength = 1.0F + i * 0.22F;float pitch =
                         0.10F
                         + (float) Math.sin(phase)
                         * (0.10F + amount * 0.13F)
@@ -530,11 +627,10 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 yaw += (float) Math.sin(time * 0.85F - i * 0.65F)
                         * 0.10F * shakeStrength;
 
-                // Постепенное обхватывание ноги.
+                // Обхватывание ноги.
                 yaw += wrapYaw[i] * curl;
                 pitch += wrapPitch[i] * curl;
 
-                // Кончик загибается вокруг ноги.
                 if (i == 3) {
                     roll += 0.35F * curl;
                 }
@@ -546,6 +642,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 }
 
                 matrices.push();
+
                 matrices.scale(thickness, thickness, 1.0F);
 
                 queue.submitModelPart(
@@ -566,8 +663,10 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
                 matrices.multiply(
                         RotationAxis.POSITIVE_Z.rotation(roll));
+
                 matrices.multiply(
                         RotationAxis.POSITIVE_Y.rotation(yaw));
+
                 matrices.multiply(
                         RotationAxis.POSITIVE_X.rotation(pitch));
 
