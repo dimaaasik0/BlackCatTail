@@ -18,7 +18,7 @@ import net.minecraft.util.Identifier;
 public final class BlackCatTailClient implements ClientModInitializer {
 
     private static final Identifier TAIL_TEXTURE =
-            Identifier.ofVanilla("block/black_concrete");
+            Identifier.ofVanilla("textures/block/black_concrete.png");
 
     private static int wetTicks = 0;
     private static boolean wasTouchingWater = false;
@@ -49,7 +49,7 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 wetTicks = 0;
             } else if (wasTouchingWater) {
                 wasTouchingWater = false;
-                wetTicks = 70;
+                wetTicks = 90;
             }
 
             if (wetTicks > 0) {
@@ -136,11 +136,11 @@ public final class BlackCatTailClient implements ClientModInitializer {
             float amount = Math.min(1.0F, state.limbSwingAmplitude);
             float time = state.age;
 
-            boolean shaking = wetTicks > 0;
+            float shakeStrength = wetTicks / 90.0F;
+            shakeStrength = Math.max(0.0F, Math.min(1.0F, shakeStrength));
 
-            float shake = shaking
-                    ? (float) Math.sin(time * 0.85F) * 0.42F
-                    : 0.0F;
+            float shake = (float) Math.sin(time * 0.85F)
+                    * 0.42F * shakeStrength;
 
             tailRoot.pitch =
                     -0.22F + (state.sneaking ? 0.20F : 0.0F);
@@ -154,9 +154,9 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
                 float phase = time * 0.11F - i * 0.55F;
 
-                float segmentShake = shaking
-                        ? (float) Math.sin(time * 0.85F - i * 0.65F) * 0.16F
-                        : 0.0F;
+                float segmentShake =
+                        (float) Math.sin(time * 0.85F - i * 0.65F)
+                        * 0.16F * shakeStrength;
 
                 segments[i].pitch =
                         0.10F + i * 0.075F
@@ -167,9 +167,8 @@ public final class BlackCatTailClient implements ClientModInitializer {
                 segments[i].yaw =
                         (float) Math.sin(phase * 0.8F)
                         * (0.045F + amount * 0.07F)
-                        + (shaking
-                        ? (float) Math.sin(time * 0.85F - i * 0.65F) * 0.12F
-                        : 0.0F);
+                        + (float) Math.sin(time * 0.85F - i * 0.65F)
+                        * 0.12F * shakeStrength;
 
                 segments[i].roll =
                         (i == segments.length - 1) ? -0.28F : 0.0F;
