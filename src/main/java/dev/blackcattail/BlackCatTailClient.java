@@ -133,7 +133,8 @@ public final class BlackCatTailClient implements ClientModInitializer {
 
             getContextModel().body.applyTransform(matrices);
 
-            matrices.scale(1.10F, 1.10F, 1.10F);
+            // Увеличиваем только толщину, не меняя длину.
+            matrices.scale(1.25F, 1.25F, 1.0F);
 
             queue.submitModelPart(
                     tailRoot,
